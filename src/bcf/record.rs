@@ -133,6 +133,8 @@ impl Drop for Buffer {
 }
 
 #[derive(new, Debug)]
+// derive-new copies this onto the generated `new`, whose `value: value` initialisers trip the lint.
+#[allow(clippy::redundant_field_names)]
 pub struct BufferBacked<'a, T: 'a + fmt::Debug, B: Borrow<Buffer> + 'a> {
     value: T,
     _buffer: B,
