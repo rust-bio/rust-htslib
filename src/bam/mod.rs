@@ -1133,15 +1133,17 @@ impl Writer {
             rec
         };
 
-        unsafe {
-            htslib::sam_hdr_write(f, header_record);
-        }
-
-        Ok(Writer {
+        let writer = Writer {
             f,
             header: Arc::new(HeaderView::new(header_record)),
             tpool: None,
-        })
+        };
+        if unsafe { htslib::sam_hdr_write(writer.f, writer.header.inner()) } < 0 {
+            return Err(Error::BamOpen {
+                target: String::from_utf8_lossy(path).into_owned(),
+            });
+        }
+        Ok(writer)
     }
 
     /// Activate multi-threaded BAM write support in htslib. This should permit faster
@@ -1513,6 +1515,56 @@ mod tests {
     use std::fs;
     use std::path::Path;
     use std::str;
+
+    #[cfg(target_os = "linux")]
+    fn assert_header_write_failure(format: Format) {
+        use std::os::unix::fs::FileTypeExt;
+
+        const TARGET: &str = "/dev/full";
+        assert!(fs::metadata(TARGET).unwrap().file_type().is_char_device());
+
+        // Force compressed BAM headers past HTSlib's output buffer.
+        let mut header = Header::new();
+        let alphabet = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut state = 0x1234_5678_u32;
+        let comments = if matches!(format, Format::Bam) { 256 } else { 1 };
+        for _ in 0..comments {
+            let mut comment = [0; 1024];
+            for byte in &mut comment {
+                state ^= state << 13;
+                state ^= state >> 17;
+                state ^= state << 5;
+                *byte = alphabet[(state & 63) as usize];
+            }
+            header.push_comment(&comment);
+        }
+
+        // Check that opening succeeded and the header write itself gets ENOSPC.
+        let raw_file = hts_open(TARGET.as_bytes(), format.write_mode()).unwrap();
+        let raw_header = HeaderView::from_header(&header);
+        let write_result = unsafe { htslib::sam_hdr_write(raw_file, raw_header.inner()) };
+        let write_error = std::io::Error::last_os_error();
+        unsafe { htslib::hts_close(raw_file) };
+        assert_eq!(write_result, -1);
+        assert_eq!(write_error.raw_os_error(), Some(libc::ENOSPC));
+
+        assert!(matches!(
+            Writer::from_path(TARGET, &header, format),
+            Err(Error::BamOpen { target }) if target == TARGET
+        ));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn test_bam_header_write_failure() {
+        assert_header_write_failure(Format::Bam);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn test_cram_header_write_failure() {
+        assert_header_write_failure(Format::Cram);
+    }
 
     type GoldType = (
         [&'static [u8]; 6],
