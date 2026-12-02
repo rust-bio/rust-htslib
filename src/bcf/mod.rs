@@ -709,7 +709,12 @@ impl Writer {
         };
 
         let htsfile = bcf_open(path, mode)?;
-        unsafe { htslib::bcf_hdr_write(htsfile, header.inner) };
+        if unsafe { htslib::bcf_hdr_write(htsfile, header.inner) } < 0 {
+            unsafe { htslib::hts_close(htsfile) };
+            return Err(Error::BcfOpen {
+                target: str::from_utf8(path).unwrap().to_owned(),
+            });
+        }
         Ok(Writer {
             inner: htsfile,
             header: Arc::new(unsafe { HeaderView::from_ptr(htslib::bcf_hdr_dup(header.inner)) }),
@@ -1717,4 +1722,71 @@ mod tests {
     //     let buffered = first_record.info(b"EVENT").string().unwrap().unwrap();
     //     assert_eq!(get_value(&first_record), buffered[0]);
     // }
+}
+
+// The failure device is Linux-specific.
+#[cfg(all(test, target_os = "linux"))]
+mod header_write_tests {
+    use super::*;
+    use std::fs;
+    use std::os::unix::fs::FileTypeExt;
+
+    fn large_header() -> Header {
+        let mut header = Header::new();
+        header.push_record(b"##contig=<ID=test,length=100>");
+        let alphabet = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut state = 0x1234_5678_u32;
+
+        // Force even compressed headers past HTSlib's write buffers.
+        for index in 0..256 {
+            let mut line = format!("##test_{}=", index).into_bytes();
+            for _ in 0..1024 {
+                state ^= state << 13;
+                state ^= state >> 17;
+                state ^= state << 5;
+                line.push(alphabet[(state & 63) as usize]);
+            }
+            header.push_record(&line);
+        }
+        header
+    }
+
+    fn assert_header_write_failure(uncompressed: bool, format: Format, mode: &[u8]) {
+        const TARGET: &str = "/dev/full";
+        assert!(fs::metadata(TARGET).unwrap().file_type().is_char_device());
+
+        // Distinguish a header write error from an open or close error.
+        let header = large_header();
+        let raw = bcf_open(TARGET.as_bytes(), mode).unwrap();
+        let result = unsafe { htslib::bcf_hdr_write(raw, header.inner) };
+        let errno = std::io::Error::last_os_error().raw_os_error();
+        unsafe { htslib::hts_close(raw) };
+        assert_eq!(result, -1);
+        assert_eq!(errno, Some(libc::ENOSPC));
+
+        assert!(matches!(
+            Writer::from_path(TARGET, &large_header(), uncompressed, format),
+            Err(Error::BcfOpen { target }) if target == TARGET
+        ));
+    }
+
+    #[test]
+    fn plain_vcf_header_write_failure() {
+        assert_header_write_failure(true, Format::Vcf, b"w");
+    }
+
+    #[test]
+    fn compressed_vcf_header_write_failure() {
+        assert_header_write_failure(false, Format::Vcf, b"wz");
+    }
+
+    #[test]
+    fn uncompressed_bcf_header_write_failure() {
+        assert_header_write_failure(true, Format::Bcf, b"wbu");
+    }
+
+    #[test]
+    fn compressed_bcf_header_write_failure() {
+        assert_header_write_failure(false, Format::Bcf, b"wb");
+    }
 }
