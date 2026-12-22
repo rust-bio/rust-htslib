@@ -2,6 +2,25 @@
 All notable changes to this project will be documented in this file.
 This project adheres to [Semantic Versioning](http://semver.org/).
 
+## [2.0.0](https://github.com/rust-bio/rust-htslib/compare/v1.0.2...v2.0.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* bam header to_hashmap method now returns a result in order to deal with header parsing issues ([#396](https://github.com/rust-bio/rust-htslib/issues/396))
+
+### Features
+
+* bam header to_hashmap method now returns a result in order to deal with header parsing issues ([#396](https://github.com/rust-bio/rust-htslib/issues/396)) ([96afbc9](https://github.com/rust-bio/rust-htslib/commit/96afbc960fa9510f67db927d264dff296fecea59))
+
+
+### Bug Fixes
+
+* **bcf:** interpretation of indexed reader initialisation return code ([#507](https://github.com/rust-bio/rust-htslib/issues/507)) ([#507](https://github.com/rust-bio/rust-htslib/issues/507)) ([e35d714](https://github.com/rust-bio/rust-htslib/commit/e35d714298ab297cf593968f0c3c804213419fb6))
+* Make bindgen opt-in and fix BAM header test compilation ([#527](https://github.com/rust-bio/rust-htslib/issues/527)) ([8a5b11d](https://github.com/rust-bio/rust-htslib/commit/8a5b11ddc74a6e7c5e95d42531662e4620e7fd24))
+* Propagate BAM and CRAM header write failures ([#529](https://github.com/rust-bio/rust-htslib/issues/529)) ([9547eb2](https://github.com/rust-bio/rust-htslib/commit/9547eb23544e619b23a492929555e261c65f7529))
+* Propagate VCF and BCF header write failures ([#531](https://github.com/rust-bio/rust-htslib/issues/531)) ([8477ccc](https://github.com/rust-bio/rust-htslib/commit/8477ccce2236cefe2482299d3dd96aea85cf440b))
+
 ## [1.0.2](https://github.com/rust-bio/rust-htslib/compare/v1.0.1...v1.0.2) (2026-08-15)
 
 
