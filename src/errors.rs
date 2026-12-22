@@ -77,6 +77,8 @@ pub enum Error {
     BamPileup,
     #[error("file is not sorted by position")]
     BamUnsorted,
+    #[error("error parsing header")]
+    HeaderParse,
 
     // Errors for BAM auxiliary fields
     #[error("failed to add aux field (out of memory?)")]
@@ -91,6 +93,8 @@ pub enum Error {
     BamAuxUnknownType,
     #[error("failed to add aux field, tag is already present")]
     BamAuxTagAlreadyPresent,
+    #[error("updating the aux field for this datatype is not supported")]
+    BamAuxTagUpdatingNotSupported,
 
     // Errors for base modification fields
     #[error("no base modification tag found for record")]
@@ -133,6 +137,8 @@ pub enum Error {
     BcfRemoveAlleles,
     #[error("failed to render BCF record as string")]
     BcfToString,
+    #[error("failed to translate BCF/VCF record")]
+    BcfTranslate,
 
     #[error("invalid compression level {level}")]
     BgzfInvalidCompressionLevel { level: i8 },
