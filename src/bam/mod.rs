@@ -1527,7 +1527,11 @@ mod tests {
         let mut header = Header::new();
         let alphabet = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
         let mut state = 0x1234_5678_u32;
-        let comments = if matches!(format, Format::Bam) { 256 } else { 1 };
+        let comments = if matches!(format, Format::Bam) {
+            256
+        } else {
+            1
+        };
         for _ in 0..comments {
             let mut comment = [0; 1024];
             for byte in &mut comment {
