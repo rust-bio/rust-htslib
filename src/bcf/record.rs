@@ -132,6 +132,7 @@ impl Drop for Buffer {
     }
 }
 
+#[allow(clippy::redundant_field_names)]
 #[derive(new, Debug)]
 pub struct BufferBacked<'a, T: 'a + fmt::Debug, B: Borrow<Buffer> + 'a> {
     value: T,
