@@ -8,14 +8,6 @@
 # HTSlib bindings for Rust
 
 This library provides HTSlib bindings and a high level Rust API for reading and writing BAM files.
-
-To clone this repository, issue
-
-```shell
-$ git clone --recursive https://github.com/rust-bio/rust-htslib.git
-```
-
-ensuring that the HTSlib submodule is fetched, too.
 If you only want to use the library, there is no need to clone the repository. Go on to the **Usage** section in this case.
 
 ## Requirements
@@ -55,6 +47,24 @@ rust-htslib = { version = "*", features = ["serde_feature"] }
 ```
 
 For more information, please see the [docs](https://docs.rs/rust-htslib).
+
+## Development
+
+For building and developing on this library locally, clone this repository with
+
+```shell
+$ git clone --recursive https://github.com/rust-bio/rust-htslib.git
+```
+
+ensuring that the HTSlib submodule is fetched, too.
+For building, testing, formatting, and linting, you can use pixi:
+
+```shell
+pixi run build
+pixi run test
+pixi run format
+pixi run lint
+```
 
 # Alternatives
 
