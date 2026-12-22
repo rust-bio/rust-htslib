@@ -159,7 +159,7 @@ jobs:
           override: true
 
       - name: Install htslib dependencies
-        run: brew install bzip2 zlib xz curl-openssl
+        run: brew install bzip2 zlib xz curl
 
       - name: Test
         run: |
