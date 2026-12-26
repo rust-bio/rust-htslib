@@ -106,6 +106,7 @@ impl FilterId for Id {
 #[derive(Debug)]
 pub struct Buffer {
     inner: *mut ::std::os::raw::c_void,
+    /// Capacity in bytes.
     len: i32,
 }
 
@@ -115,6 +116,16 @@ impl Buffer {
             inner: ptr::null_mut(),
             len: 0,
         }
+    }
+}
+
+/// Size of the elements in which HTSlib counts the capacity of a buffer: bytes for strings,
+/// 32 bit values for numbers.
+fn buffer_element_size(data_type: u32) -> i32 {
+    if data_type == htslib::BCF_HT_STR {
+        1
+    } else {
+        4
     }
 }
 
@@ -1374,7 +1385,8 @@ impl<'b, B: BorrowMut<Buffer> + Borrow<Buffer> + 'b> Info<'_, B> {
     }
 
     fn data(&mut self, data_type: u32) -> Result<Option<i32>> {
-        let mut n: i32 = self.buffer.borrow().len;
+        let element_size = buffer_element_size(data_type);
+        let mut n: i32 = self.buffer.borrow().len / element_size;
         let c_str = ffi::CString::new(self.tag).unwrap();
         let ret = unsafe {
             htslib::bcf_get_info_values(
@@ -1386,7 +1398,7 @@ impl<'b, B: BorrowMut<Buffer> + Borrow<Buffer> + 'b> Info<'_, B> {
                 data_type as i32,
             )
         };
-        self.buffer.borrow_mut().len = n;
+        self.buffer.borrow_mut().len = n.saturating_mul(element_size);
 
         match ret {
             -1 => Err(Error::BcfUndefinedTag { tag: self.desc() }),
@@ -1527,7 +1539,8 @@ impl<'a, 'b, B: BorrowMut<Buffer> + Borrow<Buffer> + 'b> Format<'a, B> {
 
     /// Read and decode format data into a given type.
     fn data(&mut self, data_type: u32) -> Result<i32> {
-        let mut n: i32 = self.buffer.borrow().len;
+        let element_size = buffer_element_size(data_type);
+        let mut n: i32 = self.buffer.borrow().len / element_size;
         let c_str = ffi::CString::new(self.tag).unwrap();
         let ret = unsafe {
             htslib::bcf_get_format_values(
@@ -1539,7 +1552,7 @@ impl<'a, 'b, B: BorrowMut<Buffer> + Borrow<Buffer> + 'b> Format<'a, B> {
                 data_type as i32,
             )
         };
-        self.buffer.borrow_mut().len = n;
+        self.buffer.borrow_mut().len = n.saturating_mul(element_size);
         match ret {
             -1 => Err(Error::BcfUndefinedTag { tag: self.desc() }),
             -2 => Err(Error::BcfUnexpectedType { tag: self.desc() }),
@@ -1674,6 +1687,46 @@ mod tests {
     fn test_vector_end_float() {
         let expected: u32 = 0x7F80_0002;
         assert_eq!(VECTOR_END_FLOAT.bits(), expected);
+    }
+
+    #[test]
+    fn test_shared_buffer_string_then_numeric() {
+        let tmp = NamedTempFile::new().unwrap();
+        let mut header = Header::new();
+        header.push_sample(b"sample");
+        for record in [
+            r#"##INFO=<ID=S,Number=1,Type=String,Description="x">"#,
+            r#"##INFO=<ID=I,Number=.,Type=Integer,Description="x">"#,
+            r#"##FORMAT=<ID=S,Number=1,Type=String,Description="x">"#,
+            r#"##FORMAT=<ID=F,Number=.,Type=Float,Description="x">"#,
+        ] {
+            header.push_record(record.as_bytes());
+        }
+        let vcf = Writer::from_path(tmp.path(), &header, true, Format::Vcf).unwrap();
+        let mut record = vcf.empty_record();
+
+        // The numbers are fewer than the bytes of the string, but need more space.
+        let string = [b'A'; 400];
+        let ints = [1_000_000; 300];
+        let floats = [0.5; 300];
+        record.push_info_string(b"S", &[&string]).unwrap();
+        record.push_info_integer(b"I", &ints).unwrap();
+        record.push_format_string(b"S", &[string]).unwrap();
+        record.push_format_float(b"F", &floats).unwrap();
+
+        let mut buffer = Buffer::new();
+        let info = record.info_shared_buffer(b"S", &mut buffer);
+        assert_eq!(info.string().unwrap().unwrap()[0], string);
+        let info = record.info_shared_buffer(b"I", &mut buffer);
+        assert_eq!(**info.integer().unwrap().unwrap(), ints);
+        assert!(buffer.len as usize >= std::mem::size_of_val(&ints));
+
+        let mut buffer = Buffer::new();
+        let format = record.format_shared_buffer(b"S", &mut buffer);
+        assert_eq!(format.string().unwrap()[0], string);
+        let format = record.format_shared_buffer(b"F", &mut buffer);
+        assert_eq!(format.float().unwrap()[0], floats);
+        assert!(buffer.len as usize >= std::mem::size_of_val(&floats));
     }
 
     #[test]
